@@ -224,8 +224,14 @@ def build_digest_announcement(
     + AI summary fallback is produced.
     """
     if items:
+        # Channel message stays short: only the top teasers + the Telegraph
+        # link. The full text (all items, market summary, outlook) lives on
+        # the Telegraph page, so the channel post never hits Telegram's
+        # 4096-character limit.
+        max_items = 8
+        shown = list(items[:max_items])
         lines = [title, "", f"📊 <b>{news_count} ta muhim yangilik</b>", ""]
-        for it in items:
+        for it in shown:
             emoji = str(it.get("emoji") or "🔹").strip() or "🔹"
             teaser = str(it.get("teaser_uz") or "").strip()
             if not teaser:
@@ -233,12 +239,9 @@ def build_digest_announcement(
             if teaser:
                 lines.append(f"{emoji} {_rich(teaser)}")
                 lines.append("")
-        if market_summary:
-            lines.append("📈 <b>Bozor xulosasi:</b>")
-            lines.append(_rich(market_summary))
-            lines.append("")
-        if outlook:
-            lines.append(f"🔎 {_rich(outlook)}")
+        remaining = max(0, len(items) - len(shown))
+        if remaining:
+            lines.append(f"➕ yana <b>{remaining}</b> ta yangilik — to'liq digestda")
             lines.append("")
     else:
         lines = [title, "", f"📊 <b>{news_count} ta yangilik</b>", ""]
