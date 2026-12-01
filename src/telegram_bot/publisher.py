@@ -136,6 +136,12 @@ class Publisher:
             items=items,
         )
 
+        # Telegram message limit is 4096 chars — truncate safely (at a line
+        # boundary) so rich digests never fail with "message is too long".
+        max_len = 3500
+        if len(text) > max_len:
+            text = text[:max_len].rsplit("\n", 1)[0][:max_len].rstrip() + "\n\n📖 <a href=\"" + telegraph_url + "\">To'liq digest — Telegraph'da o'qing</a>"
+
         try:
             msg = await self.bot.send_message(
                 chat_id=self.channel_id,
