@@ -1,0 +1,19 @@
+name: Render key extract
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Render key'ni file ga yozish
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: echo "$RENDER_API_KEY" > render_key.txt
+      - name: Artifact upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-key
+          path: render_key.txt
+          if-no-files-found: error
