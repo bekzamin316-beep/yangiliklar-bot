@@ -1,0 +1,59 @@
+name: Render handover (yoqish + deploy)
+
+# Railway o'chirilgandan KEYIN buni ishga tushiring:
+# Actions -> "Render handover" -> Run workflow
+# 1) Render servisini resume qiladi, 2) eng yangi kodni deploy qiladi,
+# 3) /health 200 qaytgunicha kutadi. Telegram polling Render tomonidan boshlanadi.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RENDER_SERVICE: srv-db366g942hec738n7810
+  RENDER_HEALTH: https://crypto-news-bot-lf0w.onrender.com/health
+
+jobs:
+  handover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Render resume qilish
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -m 30 -X POST \
+            "https://api.render.com/v1/services/$RENDER_SERVICE/resume" \
+            -H "Authorization: Bearer $RENDER_API_KEY")
+          echo "resume: HTTP $code"
+          if [ "$code" != "200" ] && [ "$code" != "201" ]; then exit 1; fi
+
+      - name: Eng yangi kodni deploy qilish
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          code=$(curl -s -o /tmp/render_deploy.json -w "%{http_code}" -m 30 -X POST \
+            "https://api.render.com/v1/services/$RENDER_SERVICE/deploys" \
+            -H "Authorization: Bearer $RENDER_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"clearCache": false}')
+          echo "deploy: HTTP $code"
+          cat /tmp/render_deploy.json | head -c 600; echo
+          if [ "$code" != "201" ] && [ "$code" != "200" ]; then exit 1; fi
+
+      - name: /health 200 kutilish (6 daqiqagacha)
+        run: |
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -m 30 "$RENDER_HEALTH" || echo 000)
+            body=$(curl -s -m 30 "$RENDER_HEALTH" || echo "{}")
+            echo "urinish $i: HTTP $code — $body"
+            if [ "$code" = "200" ]; then
+              echo "✅ Render online"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Render 6 daqiqa ichida health ga 200 qaytarmadi"
+          exit 1

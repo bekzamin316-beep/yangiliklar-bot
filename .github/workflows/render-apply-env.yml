@@ -1,0 +1,112 @@
+name: Render env qo'llash
+
+# Render (zaxira hosting) uchun env vars ni Render API orqali o'rnatadi.
+# Servis suspended bo'lgan holda ishlaydi (hech qanday polling boshlamaydi).
+# Qo'lda: Actions -> "Render env qo'llash" -> Run workflow
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "apply (env qo'yish) | verify (tekshirish)"
+        type: choice
+        default: apply
+        options: [apply, verify]
+
+permissions:
+  contents: read
+
+env:
+  RENDER_SERVICE: srv-db366g942hec738n7810
+
+jobs:
+  render-env:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ADMIN_IDS: ${{ secrets.ADMIN_IDS }}
+      AI_DAILY_LIMIT_ENABLED: ${{ secrets.AI_DAILY_LIMIT_ENABLED }}
+      AI_PROVIDER: ${{ secrets.AI_PROVIDER }}
+      AI_BACKUP_API_KEY: ${{ secrets.AI_BACKUP_API_KEY }}
+      AI_BACKUP_PROVIDER: ${{ secrets.AI_BACKUP_PROVIDER }}
+      AI_MODEL_BACKUP: ${{ secrets.AI_MODEL_BACKUP }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DB_TYPE: ${{ secrets.DB_TYPE }}
+      DIGEST_AI_REWRITE: ${{ secrets.DIGEST_AI_REWRITE }}
+      DIGEST_HOUR: ${{ secrets.DIGEST_HOUR }}
+      DIGEST_MINUTE: ${{ secrets.DIGEST_MINUTE }}
+      DIGEST_TIMEZONE: ${{ secrets.DIGEST_TIMEZONE }}
+      DIGEST_IMAGE_ENABLED: ${{ secrets.DIGEST_IMAGE_ENABLED }}
+      IMPORTANCE_THRESHOLD: ${{ secrets.IMPORTANCE_THRESHOLD }}
+      LOG_LEVEL: ${{ secrets.LOG_LEVEL }}
+      MAX_NEWS_PER_RUN: ${{ secrets.MAX_NEWS_PER_RUN }}
+      MILLIONSEEK_API_KEY: ${{ secrets.MILLIONSEEK_API_KEY }}
+      MILLIONSEEK_API_BASE: ${{ secrets.MILLIONSEEK_API_BASE }}
+      MILLIONSEEK_MODELS: ${{ secrets.MILLIONSEEK_MODELS }}
+      MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+      MISTRAL_API_BASE: ${{ secrets.MISTRAL_API_BASE }}
+      MISTRAL_MODELS: ${{ secrets.MISTRAL_MODELS }}
+      NEWS_CHECK_INTERVAL: ${{ secrets.NEWS_CHECK_INTERVAL }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      OPENROUTER_FREE_MODELS: ${{ secrets.OPENROUTER_FREE_MODELS }}
+      PUBLISH_MODE: ${{ secrets.PUBLISH_MODE }}
+      REQUEST_TIMEOUT: ${{ secrets.REQUEST_TIMEOUT }}
+      RSS_SOURCES: ${{ secrets.RSS_SOURCES }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+    steps:
+      - name: Render env qo'yish
+        if: ${{ inputs.action == 'verify' }}
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          echo "=== Render env var keys ==="
+          curl -s -m 30 \
+            "https://api.render.com/v1/services/$RENDER_SERVICE/env-vars" \
+            -H "Authorization: Bearer $RENDER_API_KEY" \
+            | python3 -c "import json,sys; d=json.load(sys.stdin); print('\n'.join(sorted(e.get('envVarKey','?')) for e in (d if isinstance(d,list) else d.get('envVars',[]))))" \
+            || echo "(o'qishda xatolik)"
+
+      - name: Render env qo'yish
+        if: ${{ inputs.action != 'verify' }}
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+
+          service = os.environ["RENDER_SERVICE"]
+          key = os.environ["RENDER_API_KEY"]
+          # Env var nomi -> GitHub secret nomi (masalan "TELEGRAM_BOT_TOKEN")
+          vars_to_set = [
+              "ADMIN_IDS", "AI_DAILY_LIMIT_ENABLED", "AI_PROVIDER",
+              "AI_BACKUP_API_KEY", "AI_BACKUP_PROVIDER", "AI_MODEL_BACKUP",
+              "DATABASE_URL", "DB_TYPE", "DIGEST_AI_REWRITE", "DIGEST_HOUR",
+              "DIGEST_MINUTE", "DIGEST_TIMEZONE", "DIGEST_IMAGE_ENABLED",
+              "IMPORTANCE_THRESHOLD", "LOG_LEVEL", "MAX_NEWS_PER_RUN",
+              "MILLIONSEEK_API_KEY", "MILLIONSEEK_API_BASE", "MILLIONSEEK_MODELS",
+              "MISTRAL_API_KEY", "MISTRAL_API_BASE", "MISTRAL_MODELS",
+              "NEWS_CHECK_INTERVAL", "OPENROUTER_API_KEY", "OPENROUTER_FREE_MODELS",
+              "PUBLISH_MODE", "REQUEST_TIMEOUT", "RSS_SOURCES",
+              "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID",
+          ]
+          ok = fail = 0
+          for name in vars_to_set:
+              value = os.environ.get(name, "")
+              if value == "":
+                  continue
+              body = json.dumps({"value": value}).encode()
+              url = f"https://api.render.com/v1/services/{service}/env-vars/{name}"
+              req = urllib.request.Request(url, data=body, method="PUT",
+                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      print(f"{name}: HTTP {r.status}")
+                      ok += 1
+              except urllib.error.HTTPError as e:
+                  print(f"{name}: HTTP {e.code} {e.read()[:200]}")
+                  fail += 1
+          print(f"OK={ok} XATO={fail}")
+          if fail:
+              raise SystemExit(1)
+          PY
