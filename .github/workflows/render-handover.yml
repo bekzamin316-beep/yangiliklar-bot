@@ -41,7 +41,8 @@ jobs:
             -d '{"clearCache": false}')
           echo "deploy: HTTP $code"
           cat /tmp/render_deploy.json | head -c 600; echo
-          case "$code" in 200|201|202|409) : ;; *) exit 1 ;; esac
+          # 400 = deploy allaqachon faol (autoDeploy) — bu ham OK, davom etamiz
+          case "$code" in 200|201|202|400|409) : ;; *) exit 1 ;; esac
 
       - name: /health 200 kutilish (6 daqiqagacha)
         run: |

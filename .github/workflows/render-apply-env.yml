@@ -55,8 +55,25 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
     steps:
-      - name: Render env qo'yish
+      - name: Render holat + so'nggi deploys
         if: ${{ inputs.action == 'verify' }}
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          echo "=== Servis holati ==="
+          curl -s -m 30 \
+            "https://api.render.com/v1/services/$RENDER_SERVICE" \
+            -H "Authorization: Bearer $RENDER_API_KEY" \
+            | python3 -c "import json,sys; d=json.load(sys.stdin); s=d.get('service',d); print('suspended:', s.get('suspended')); print('autoDeploy:', s.get('autoDeploy')); print('branch:', s.get('branch'))" \
+            || echo "(servis o'qishda xatolik)"
+          echo "=== So'nggi deploys ==="
+          curl -s -m 30 \
+            "https://api.render.com/v1/services/$RENDER_SERVICE/deploys?limit=5" \
+            -H "Authorization: Bearer $RENDER_API_KEY" \
+            | python3 -c "import json,sys; d=json.load(sys.stdin); ds=d if isinstance(d,list) else d.get('deploys',[]); [print(x.get('id'), x.get('createdAt'), x.get('status'), (x.get('commit',{}) or {}).get('id','')[:10] if isinstance(x.get('commit'),dict) else '') for x in ds]" \
+            || echo "(deploys o'qishda xatolik)"
+
+      - name: Render env qo'yish
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
         run: |
