@@ -28,7 +28,7 @@ jobs:
             "https://api.render.com/v1/services/$RENDER_SERVICE/resume" \
             -H "Authorization: Bearer $RENDER_API_KEY")
           echo "resume: HTTP $code"
-          if [ "$code" != "200" ] && [ "$code" != "201" ]; then exit 1; fi
+          case "$code" in 200|201|202) : ;; *) exit 1 ;; esac
 
       - name: Eng yangi kodni deploy qilish
         env:
@@ -41,7 +41,7 @@ jobs:
             -d '{"clearCache": false}')
           echo "deploy: HTTP $code"
           cat /tmp/render_deploy.json | head -c 600; echo
-          if [ "$code" != "201" ] && [ "$code" != "200" ]; then exit 1; fi
+          case "$code" in 200|201|202) : ;; *) exit 1 ;; esac
 
       - name: /health 200 kutilish (6 daqiqagacha)
         run: |
